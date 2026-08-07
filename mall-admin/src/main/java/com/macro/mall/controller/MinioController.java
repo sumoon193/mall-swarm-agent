@@ -16,8 +16,9 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 /**
  * MinIO对象存储管理
@@ -31,6 +32,8 @@ public class MinioController {
     private static final Logger LOGGER = LoggerFactory.getLogger(MinioController.class);
     @Value("${minio.endpoint}")
     private String ENDPOINT;
+    @Value("${minio.publicUrl:${minio.endpoint}}")
+    private String PUBLIC_URL;
     @Value("${minio.bucketName}")
     private String BUCKET_NAME;
     @Value("${minio.accessKey}")
@@ -41,7 +44,10 @@ public class MinioController {
     @Operation(summary = "文件上传")
     @RequestMapping(value = "/upload", method = RequestMethod.POST)
     @ResponseBody
-    public CommonResult upload(@RequestPart("file") MultipartFile file) {
+    public CommonResult<MinioUploadDto> upload(@RequestPart("file") MultipartFile file) {
+        if (file.isEmpty()) {
+            return CommonResult.validateFailed("file must not be empty");
+        }
         try {
             //创建一个MinIO的Java客户端
             MinioClient minioClient =MinioClient.builder()
@@ -62,9 +68,11 @@ public class MinioController {
                 minioClient.setBucketPolicy(setBucketPolicyArgs);
             }
             String filename = file.getOriginalFilename();
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd");
-            // 设置存储对象名称
-            String objectName = sdf.format(new Date()) + "/" + filename;
+            String objectName = MinioObjectNames.create(
+                    filename,
+                    LocalDate.now(ZoneOffset.UTC),
+                    UUID.randomUUID().toString().replace("-", "")
+            );
             // 使用putObject上传一个文件到存储桶中
             PutObjectArgs putObjectArgs = PutObjectArgs.builder()
                     .bucket(BUCKET_NAME)
@@ -75,11 +83,11 @@ public class MinioController {
             LOGGER.info("文件上传成功!");
             MinioUploadDto minioUploadDto = new MinioUploadDto();
             minioUploadDto.setName(filename);
-            minioUploadDto.setUrl(ENDPOINT + "/" + BUCKET_NAME + "/" + objectName);
+            minioUploadDto.setUrl(PUBLIC_URL.replaceAll("/+$", "")
+                    + "/" + BUCKET_NAME + "/" + objectName);
             return CommonResult.success(minioUploadDto);
         } catch (Exception e) {
-            e.printStackTrace();
-            LOGGER.info("上传发生错误: {}！", e.getMessage());
+            LOGGER.error("MinIO upload failed", e);
         }
         return CommonResult.failed();
     }
@@ -108,7 +116,7 @@ public class MinioController {
             minioClient.removeObject(RemoveObjectArgs.builder().bucket(BUCKET_NAME).object(objectName).build());
             return CommonResult.success(null);
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.error("MinIO delete failed, objectName={}", objectName, e);
         }
         return CommonResult.failed();
     }

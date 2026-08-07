@@ -25,6 +25,10 @@ public class AlipayConfig {
      */
     private String appId;
     /**
+     * 支付宝商户UID，用于异步通知的商户归属校验
+     */
+    private String sellerId;
+    /**
      * 应用私钥
      */
     private String appPrivateKey;

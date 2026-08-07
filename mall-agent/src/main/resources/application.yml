@@ -1,0 +1,76 @@
+server:
+  port: ${MALL_AGENT_PORT:8088}
+
+spring:
+  application:
+    name: mall-agent
+  config:
+    import: optional:nacos:${MALL_NACOS_DATA_ID:mall-agent.yaml}?refreshEnabled=true
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${MALL_NACOS_SERVER:localhost:8848}
+      config:
+        server-addr: ${MALL_NACOS_SERVER:localhost:8848}
+        file-extension: yaml
+  datasource:
+    url: jdbc:mysql://${MALL_MYSQL_HOST:localhost}:${MALL_MYSQL_PORT:3306}/${MALL_MYSQL_DATABASE:mall}?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=${MALL_MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=${MALL_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}
+    username: ${MALL_MYSQL_USERNAME:mall}
+    password: ${MALL_MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${MALL_REDIS_HOST:localhost}
+      port: ${MALL_REDIS_PORT:6379}
+      database: ${MALL_REDIS_DATABASE:0}
+      password: ${MALL_REDIS_PASSWORD:}
+      timeout: 3s
+  rabbitmq:
+    host: ${MALL_RABBIT_HOST:localhost}
+    port: ${MALL_RABBIT_PORT:5672}
+    virtual-host: ${MALL_RABBIT_VHOST:/mall}
+    username: ${MALL_RABBIT_USERNAME:mall}
+    password: ${MALL_RABBIT_PASSWORD:}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+
+mall:
+  internal-service-token: ${MALL_INTERNAL_SERVICE_TOKEN:}
+  messaging:
+    exchange: mall.after-sale
+    refund-routing-key: refund.requested
+    refund-queue: mall.refund.requested
+    dead-letter-exchange: mall.after-sale.dlx
+    dead-letter-routing-key: refund.requested.dead
+    dead-letter-queue: mall.refund.requested.dlq
+    confirm-timeout: 5s
+    outbox-poll-delay: 1000
+    reconciliation-poll-delay: 30000
+    reconciliation-batch-size: 20
+  refund-policy:
+    id: after-sale
+    version: ${MALL_REFUND_POLICY_VERSION:2026.08}
+    maximum-reason-length: 500
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  jwt-secret-key: ${MALL_JWT_SECRET:}
+  is-read-cookie: false
+  is-read-header: true
+  is-print: false

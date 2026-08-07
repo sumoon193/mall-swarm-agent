@@ -1,0 +1,24 @@
+FROM maven:3.9.9-eclipse-temurin-17 AS build
+WORKDIR /workspace
+ARG MODULE
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -pl "${MODULE}" -am -DskipTests package \
+    && javac deploy/HealthCheck.java -d /health
+
+FROM eclipse-temurin:17-jre
+RUN useradd --system --uid 10001 --gid 0 --home-dir /home/mall --create-home mall \
+    && mkdir -p /home/mall/logs/nacos /app \
+    && chown -R 10001:0 /home/mall /app
+ENV HOME=/home/mall
+WORKDIR /app
+ARG MODULE
+ARG SERVICE_PORT
+ENV SERVER_PORT=${SERVICE_PORT}
+COPY --from=build --chown=10001:0 /workspace/${MODULE}/target/${MODULE}-1.0-SNAPSHOT.jar /app/app.jar
+COPY --from=build --chown=10001:0 /health /app/health
+USER 10001
+EXPOSE ${SERVICE_PORT}
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=30 \
+    CMD java -cp /app/health HealthCheck "${SERVER_PORT}"
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

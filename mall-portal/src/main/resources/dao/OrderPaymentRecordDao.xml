@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.macro.mall.portal.dao.OrderPaymentRecordDao">
+    <select id="findByOrderIdAndProvider" resultType="com.macro.mall.portal.payment.OrderPaymentRecord">
+        SELECT id,
+               order_id AS orderId,
+               merchant_order_no AS merchantOrderNo,
+               provider,
+               provider_trade_no AS providerTradeNo,
+               amount,
+               status,
+               paid_at AS paidAt
+        FROM oms_order_payment
+        WHERE order_id = #{orderId}
+          AND provider = #{provider}
+        LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO oms_order_payment (
+            order_id,
+            merchant_order_no,
+            provider,
+            provider_trade_no,
+            amount,
+            status,
+            paid_at
+        ) VALUES (
+            #{orderId},
+            #{merchantOrderNo},
+            #{provider},
+            #{providerTradeNo},
+            #{amount},
+            #{status},
+            #{paidAt}
+        )
+    </insert>
+</mapper>

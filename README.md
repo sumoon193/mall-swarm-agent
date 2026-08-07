@@ -1,176 +1,279 @@
-# mall-swarm
+# mall-swarm 售后 Agent
 
-<p>
-  <a href="#公众号"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E5%85%AC%E4%BC%97%E5%8F%B7-macrozheng-blue.svg" alt="公众号"></a>
-  <a href="#公众号"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E4%BA%A4%E6%B5%81-%E5%BE%AE%E4%BF%A1%E7%BE%A4-2BA245.svg" alt="交流"></a>
-  <a href="https://github.com/macrozheng/mall-learning"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E5%AD%A6%E4%B9%A0%E6%95%99%E7%A8%8B-mall--learning-green.svg" alt="学习教程"></a>
-  <a href="https://github.com/macrozheng/mall"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E5%90%8E%E5%8F%B0%E9%A1%B9%E7%9B%AE-mall-blue.svg" alt="后台项目"></a>
-  <a href="https://github.com/macrozheng/mall-admin-web"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E5%89%8D%E7%AB%AF%E9%A1%B9%E7%9B%AE-mall--admin--web-green.svg" alt="前端项目"></a>
-  <a href="https://github.com/macrozheng/mall-app-web"><img src="https://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E5%89%8D%E5%8F%B0%E5%95%86%E5%9F%8E%E9%A1%B9%E7%9B%AE-mall--app--web-green.svg" alt="前台商城项目"></a>
-  <a href="https://gitee.com/macrozheng/mall-swarm"><img src="http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/badge/%E7%A0%81%E4%BA%91-%E9%A1%B9%E7%9B%AE%E5%9C%B0%E5%9D%80-orange.svg" alt="码云"></a>
-</p>
+本项目基于 [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) 改造，保留商品、订单、会员、营销、权限、搜索、监控等商城微服务，并新增独立的 `mall-agent` 售后服务。售后服务负责生成和确认退款提案，通过 Feign 调用 `mall-portal` 获取可信订单支付信息，不跨服务直读订单库，也不允许客户端直接指定支付宝交易号发起退款。
 
-## 友情提示
+仓库同时包含官方管理端和移动商城前端。开发环境可通过一份 Docker Compose 文件启动完整服务、中间件和网页，也可以在相同环境中运行 Maven 全量测试。
 
-> 1. **快速体验项目**：[在线访问地址](https://cloud.macrozheng.com/admin/index.html) 。
-> 2. **全套学习教程**：[《mall-swarm微服务学习教程》](https://cloud.macrozheng.com) 。
-> 3. **视频教程**：[《mall-swarm视频教程》](https://cloud.macrozheng.com/video/) 。
-> 4. **Spring Cloud全套教程**：[《SpringCloud学习教程》](https://github.com/macrozheng/springcloud-learning) 。
-> 5. **分支说明**：`master`分支基于Spring Cloud 2025+Spring Boot 3.5，`dev-v2`分支基于Spring Cloud 2021+Spring Boot 2.7。
+## 功能概览
 
-## 项目简介
+- 完整商城微服务：Gateway、Auth、Admin、Portal、Search、Demo、Monitor。
+- 管理端和移动商城：`mall-admin-web`、`mall-app-web`。
+- 售后提案：绑定订单、退款金额、原因、版本和操作者身份。
+- 二次确认：使用 `proposalId + expectedVersion` 防止确认过期提案。
+- 可信支付映射：`orderId -> Alipay tradeNo` 只由 `mall-portal` 返回。
+- 可靠消息：MySQL Outbox、RabbitMQ Publisher Confirm、Inbox 去重和 DLQ。
+- 退款账本：Agent 与 Portal 双账本记录副作用，超时进入 `UNKNOWN` 后查询对账。
+- 服务端鉴权：Gateway 认证、订单归属校验、BOLA 防护和内部服务令牌。
+- 可执行验收：真实中间件读写、完整服务健康检查、安全检查和售后链路 smoke。
 
-`mall-swarm`是一套微服务商城系统，采用了 Spring Cloud 2025 & Alibaba、Spring Boot 3.5、Sa-Token、MyBatis、Elasticsearch、Docker、Kubernetes等核心技术，同时提供了基于Vue的管理后台方便快速搭建系统。`mall-swarm`在电商业务的基础集成了注册中心、配置中心、监控中心、网关等系统功能。文档齐全，附带全套Spring Cloud教程。
+## 系统架构
 
-## 项目演示
+```mermaid
+flowchart LR
+    AdminWeb[mall-admin-web] --> Gateway[mall-gateway]
+    AppWeb[mall-app-web] --> Gateway
+    Gateway --> Auth[mall-auth]
+    Gateway --> Admin[mall-admin]
+    Gateway --> Portal[mall-portal]
+    Gateway --> Search[mall-search]
+    Gateway --> Agent[mall-agent]
 
-### 后台管理系统
+    Agent -->|Feign: 订单与支付引用| Portal
+    Agent --> AgentDB[(MySQL Agent tables)]
+    Agent -->|Outbox| RabbitMQ[(RabbitMQ)]
+    RabbitMQ -->|Inbox| Portal
+    Portal -->|退款与查询| Alipay[Alipay SDK]
 
-前端项目`mall-admin-web`地址：https://github.com/macrozheng/mall-admin-web
-
-项目演示地址： [https://www.macrozheng.com/admin/index.html](https://www.macrozheng.com/admin/index.html)
-
-![后台管理系统功能演示](./document/resource/mall_admin_show.png)
-
-### 前台商城系统
-
-前端项目`mall-app-web`地址：https://github.com/macrozheng/mall-app-web
-
-项目演示地址（将浏览器切换为手机模式效果更佳）：[https://www.macrozheng.com/app/](https://www.macrozheng.com/app/)
-
-![前台商城系统功能演示](./document/resource/re_mall_app_show.jpg)
-
-## 项目架构
-
-### 系统架构
-
-![系统架构图](./document/resource/mall_micro_service_arch.jpg)
-
-### 业务架构
-
-![业务架构图](./document/resource/re_mall_business_arch.jpg)
-
-### 组织结构
-
-``` lua
-mall
-├── mall-common -- 工具类及通用代码模块
-├── mall-mbg -- MyBatisGenerator生成的数据库操作代码模块
-├── mall-auth -- 基于Spring Security Oauth2的统一的认证中心
-├── mall-gateway -- 基于Spring Cloud Gateway的微服务API网关服务
-├── mall-monitor -- 基于Spring Boot Admin的微服务监控中心
-├── mall-admin -- 后台管理系统服务
-├── mall-search -- 基于Elasticsearch的商品搜索系统服务
-├── mall-portal -- 移动端商城系统服务
-├── mall-demo -- 微服务远程调用测试服务
-└── config -- 配置中心存储的配置
+    Admin --> MySQL[(MySQL)]
+    Portal --> MySQL
+    Portal --> Redis[(Redis)]
+    Portal --> Mongo[(MongoDB)]
+    Search --> ES[(Elasticsearch IK)]
+    Admin --> MinIO[(MinIO)]
+    Gateway --> Nacos[(Nacos)]
+    Auth --> Nacos
+    Monitor[mall-monitor] --> Nacos
 ```
 
-## 技术选型
+售后退款的核心链路如下：
 
-### 后端技术
+1. 客户端提交订单号、退款金额和原因，`mall-agent` 创建 `DRAFT` 提案。
+2. 服务端通过 Feign 向 `mall-portal` 查询订单归属和可信支付引用。
+3. 操作者使用当前版本确认提案，提案与 Outbox 事件在同一事务写入 MySQL。
+4. Publisher 将事件发送至 RabbitMQ；Portal Inbox 对重复消息幂等去重。
+5. Portal 根据服务端保存的订单支付映射执行退款，并写入退款账本。
+6. 外部结果不确定时标记 `UNKNOWN`，后续通过退款查询接口对账，不盲目重试。
 
-| 技术                   | 说明                 | 官网                                                 |
-| ---------------------- | -------------------- | ---------------------------------------------------- |
-| Spring Cloud           | 微服务框架           | https://spring.io/projects/spring-cloud              |
-| Spring Cloud Alibaba   | 微服务框架           | https://github.com/alibaba/spring-cloud-alibaba      |
-| Spring Boot            | 容器+MVC框架         | https://spring.io/projects/spring-boot               |
-| Sa-Token               | 认证和授权框架       | https://github.com/dromara/Sa-Token                   |
-| MyBatis                | ORM框架              | http://www.mybatis.org/mybatis-3/zh/index.html       |
-| MyBatisGenerator       | 数据层代码生成       | http://www.mybatis.org/generator/index.html          |
-| PageHelper             | MyBatis物理分页插件  | http://git.oschina.net/free/Mybatis_PageHelper       |
-| Knife4j                | 文档生产工具         | https://github.com/xiaoymin/swagger-bootstrap-ui     |
-| Elasticsearch          | 搜索引擎             | https://github.com/elastic/elasticsearch             |
-| RabbitMq               | 消息队列             | https://www.rabbitmq.com/                            |
-| Redis                  | 分布式缓存           | https://redis.io/                                    |
-| MongoDb                | NoSql数据库          | https://www.mongodb.com/                             |
-| Docker                 | 应用容器引擎         | https://www.docker.com/                              |
-| Druid                  | 数据库连接池         | https://github.com/alibaba/druid                     |
-| OSS                    | 对象存储             | https://github.com/aliyun/aliyun-oss-java-sdk        |
-| MinIO                  | 对象存储             | https://github.com/minio/minio                       |
-| LogStash               | 日志收集             | https://github.com/logstash/logstash-logback-encoder |
-| Lombok                 | 简化对象封装工具     | https://github.com/rzwitserloot/lombok               |
-| Seata                  | 全局事务管理框架     | https://github.com/seata/seata                       |
-| Portainer              | 可视化Docker容器管理 | https://github.com/portainer/portainer               |
-| Jenkins                | 自动化部署工具       | https://github.com/jenkinsci/jenkins                 |
-| Kubernetes             | 应用容器管理平台     | https://kubernetes.io/                               |
+## 技术栈
 
-### 前端技术
+| 分类 | 组件 |
+| --- | --- |
+| 后端 | Java 17、Spring Boot 3.5、Spring Cloud 2025、Spring Cloud Alibaba、OpenFeign |
+| 网关与认证 | Spring Cloud Gateway、Sa-Token、JWT |
+| 数据 | MySQL 8、Redis 7、MongoDB 4.4 |
+| 消息与搜索 | RabbitMQ 3.8、Elasticsearch 8 + IK |
+| 注册与监控 | Nacos 2.1、Spring Boot Admin |
+| 对象存储 | MinIO |
+| 前端 | Vue、Vite、Element Plus、uni-app |
+| 支付 | 支付宝 Java SDK，开发环境仅验证协议或沙箱 |
+| 构建与部署 | Maven、Docker、Docker Compose、Nginx |
 
-| 技术       | 说明                  | 官网                           |
-| ---------- | --------------------- | ------------------------------ |
-| Vue        | 前端框架              | https://vuejs.org/             |
-| Vue-router | 路由框架              | https://router.vuejs.org/      |
-| Vuex       | 全局状态管理框架      | https://vuex.vuejs.org/        |
-| Element    | 前端UI框架            | https://element.eleme.io/      |
-| Axios      | 前端HTTP框架          | https://github.com/axios/axios |
-| v-charts   | 基于Echarts的图表框架 | https://v-charts.js.org/       |
+## 目录结构
 
-### 移动端技术
+```text
+mall-swarm/
+├─ mall-admin/          后台管理服务
+├─ mall-auth/           认证服务
+├─ mall-common/         公共模块和跨服务 DTO
+├─ mall-demo/           示例服务
+├─ mall-gateway/        API 网关
+├─ mall-monitor/        服务监控
+├─ mall-portal/         移动商城、订单支付和退款执行
+├─ mall-search/         商品搜索
+├─ mall-agent/          售后提案、审批、消息和对账
+├─ frontends/           管理端与移动商城前端
+├─ deploy/              Dockerfile、Compose 和初始化脚本
+├─ document/sql/        数据库脚本
+├─ scripts/mall-swarm/  真实服务 smoke
+└─ tests/mall_swarm/    Compose、前端来源和脚本合同测试
+```
 
-| 技术         | 说明             | 官网                                    |
-| ------------ | ---------------- | --------------------------------------- |
-| Vue          | 核心前端框架     | https://vuejs.org                       |
-| Vuex         | 全局状态管理框架 | https://vuex.vuejs.org                  |
-| uni-app      | 移动端前端框架   | https://uniapp.dcloud.io                |
-| mix-mall     | 电商项目模板     | https://ext.dcloud.net.cn/plugin?id=200 |
-| luch-request | HTTP请求框架     | https://github.com/lei-mu/luch-request  |
+## 环境要求
 
-## 环境搭建
+- Docker Desktop，建议为 Docker 分配至少 8 GB 内存。
+- Python 3.12，用于运行 smoke 和合同测试。
+- 仅在不使用 Docker 测试服务时需要本机 Java 17、Maven 3.9 和 Node.js。
 
-### 开发环境
+Windows 用户需确保 Docker Desktop 已切换到 Linux containers。首次构建会下载 Maven、npm 和各中间件镜像，耗时取决于网络情况。
 
-| 工具          | 版本号 | 下载                                                         |
-| ------------- | ------ | ------------------------------------------------------------ |
-| JDK           | 17     | https://www.oracle.com/cn/java/technologies/downloads/#java17 |
-| Mysql         | 5.7    | https://www.mysql.com/                                       |
-| Redis         | 7.0    | https://redis.io/download                                    |
-| Elasticsearch | 7.17.3 | https://www.elastic.co/cn/downloads/elasticsearch            |
-| Kibana        | 7.17.3 | https://www.elastic.co/cn/downloads/kibana                   |
-| Logstash      | 7.17.3 | https://www.elastic.co/cn/downloads/logstash                 |
-| MongoDb       | 5.0    | https://www.mongodb.com/download-center                      |
-| RabbitMq      | 3.10.5 | http://www.rabbitmq.com/download.html                        |
-| nginx         | 1.22   | http://nginx.org/en/download.html                            |
+## 快速启动
 
-### 搭建步骤
+在仓库根目录执行：
 
-- Windows环境搭建请参考：[mall-swarm项目后端开发环境搭建](https://cloud.macrozheng.com/start/mall_swarm_deploy_windows.html);
-- `mall-admin-web`项目的安装及部署请参考：[mall-swarm前端开发环境搭建](https://cloud.macrozheng.com/start/mall_swarm_deploy_windows_web.html);
+```bash
+docker compose -f deploy/compose.integration.yml --profile apps build
+docker compose -f deploy/compose.integration.yml --profile apps up -d --wait
+```
 
-## 运行效果展示
+启动完成后可以访问：
 
-- 查看注册中心注册服务信息，访问地址：http://192.168.3.101:8848/nacos/
+| 服务 | 地址 |
+| --- | --- |
+| 管理端 | http://127.0.0.1:18090 |
+| 移动商城 | http://127.0.0.1:18091 |
+| Gateway | http://127.0.0.1:18201 |
+| Admin API | http://127.0.0.1:18080 |
+| Portal API | http://127.0.0.1:18085 |
+| Agent API | http://127.0.0.1:18088 |
+| Nacos | http://127.0.0.1:8850/nacos |
+| RabbitMQ 管理页 | http://127.0.0.1:15673 |
+| MinIO Console | http://127.0.0.1:19101 |
+| Elasticsearch | http://127.0.0.1:19200 |
 
-![](./document/resource/re_mall_swarm_run_01.png)
+停止服务：
 
-- 监控中心应用信息，访问地址：http://192.168.3.101:8101
+```bash
+docker compose -f deploy/compose.integration.yml --profile apps down
+```
 
-![](./document/resource/re_mall_swarm_run_02.png)
+默认本地密码只用于开发环境。部署到共享环境前必须通过环境变量替换，不能沿用 Compose 中的本地默认值。
 
-![](./document/resource/re_mall_swarm_run_03.png)
+## 配置项
 
-- API文档信息，访问地址：http://192.168.3.101:8201
+常用环境变量如下；完整配置以 `deploy/compose.integration.yml` 和各模块 `application-*.yml` 为准。
 
-![](./document/resource/re_mall_swarm_run_04.png)
+| 环境变量 | 用途 | 本地默认值 |
+| --- | --- | --- |
+| `MALL_DEV_MYSQL_PASSWORD` | MySQL 应用账号密码 | `mall_local_only` |
+| `MALL_DEV_RABBIT_PASSWORD` | RabbitMQ 应用账号密码 | `mall_local_only` |
+| `MALL_DEV_MINIO_ACCESS_KEY` | MinIO Access Key | `mall_minio_local` |
+| `MALL_DEV_MINIO_SECRET_KEY` | MinIO Secret Key | `mall_minio_local_only` |
+| `MALL_DEV_INTERNAL_SERVICE_TOKEN` | Agent 与 Portal 内部调用凭证 | 本地占位值 |
+| `MALL_DEV_MEMBER_JWT_SECRET` | 商城用户 JWT 密钥 | 本地占位值 |
+| `MALL_DEV_ADMIN_JWT_SECRET` | 管理端 JWT 密钥 | 本地占位值 |
+| `MALL_MINIO_PUBLIC_URL` | 浏览器可访问的对象地址 | `http://127.0.0.1:19100` |
+| `MALL_ALIPAY_APP_ID` | 支付宝应用 ID | 无 |
+| `MALL_ALIPAY_PRIVATE_KEY` | 应用私钥 | 无 |
+| `MALL_ALIPAY_PUBLIC_KEY` | 支付宝公钥 | 无 |
+| `MALL_ALIPAY_GATEWAY_URL` | 支付宝网关 | 由环境配置 |
 
-- 日志收集系统信息，访问地址：http://192.168.3.101:5601
+不要把真实支付密钥写入仓库。推荐通过未提交的本地环境文件、系统环境变量或部署平台的 Secret 管理器注入。
 
-![](./document/resource/re_mall_swarm_run_05.png)
+## 售后 API
 
-- 使用Kubernetes部署后项目运行状态，访问地址：http://192.168.3.101:30880
+### 创建退款提案
 
-![](document/resource/re_mall_swarm_run_06.png)
+```bash
+curl -X POST http://127.0.0.1:18088/api/after-sale/proposals \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <access-token>" \
+  -d '{
+    "orderId": 1001,
+    "requestedRefundAmount": 10.00,
+    "reason": "商品破损"
+  }'
+```
 
-![](document/resource/re_mall_swarm_run_07.png)
+返回值包含服务端生成的 `proposalId`、当前 `version`、状态、订单快照和政策引用。客户端不能提交或覆盖支付宝交易号。
 
-## 公众号
+### 确认退款提案
 
-加微信群交流，关注公众号「**macrozheng**」，回复「**加群**」即可。
+```bash
+curl -X POST http://127.0.0.1:18088/api/after-sale/proposals/<proposal-id>/confirm \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <access-token>" \
+  -d '{"expectedVersion": 1}'
+```
 
-![公众号图片](http://macro-oss.oss-cn-shenzhen.aliyuncs.com/mall/banner/qrcode_for_macrozheng_258.jpg)
+版本不一致、订单不属于当前用户、金额超出可退金额或提案已确认时，服务端会拒绝请求。内部订单支付和退款接口位于 `mall-portal`，仅允许携带内部服务令牌的服务调用，不应直接暴露给浏览器。
 
-## 许可证
+## 测试
 
-[Apache License 2.0](https://github.com/macrozheng/mall-swarm/blob/master/LICENSE)
+### Python 合同测试
 
-Copyright (c) 2018-2026 macrozheng
+```bash
+python -m pytest -q
+```
+
+### 前端检查
+
+```bash
+cd frontends/mall-admin-web
+npm ci
+npm run type-check
+npm run build-only
+```
+
+```bash
+cd frontends/mall-app-web
+npm ci
+npm run tsc
+npm run build:h5
+```
+
+两个前端共用的安全、数量组件和运行时默认值回归测试位于仓库根目录：
+
+```bash
+node --test --test-isolation=none tests/frontend/*.test.mjs
+```
+
+### 真实中间件 Java 全量测试
+
+本项目不把无中间件的 Spring 上下文测试作为正式验收。下面的命令会在 Compose 网络中连接真实 MySQL、Redis、MongoDB、RabbitMQ、Nacos、Elasticsearch 和 MinIO，再运行 Maven Reactor：
+
+```bash
+docker compose -f deploy/compose.integration.yml --profile tests run --rm mall-tests
+```
+
+测试失败时命令返回非零退出码，不会切换到内存实现或把依赖缺失标记为通过。
+
+## 真实服务验证
+
+完整环境启动后执行：
+
+```bash
+python scripts/mall-swarm/live_smoke.py --component full-stack
+python scripts/mall-swarm/live_smoke.py --component middleware
+python scripts/mall-swarm/live_smoke.py --component gateway
+python scripts/mall-swarm/live_smoke.py --component security
+python scripts/mall-swarm/live_smoke.py --component agent-e2e
+```
+
+也可以一次运行全部检查：
+
+```bash
+python scripts/mall-swarm/live_smoke.py --component all
+```
+
+退出码约定：
+
+- `0`：真实连接和断言通过。
+- `1`：服务已连接，但业务断言失败。
+- `2`：缺少服务、配置或外部授权，状态为 blocked。
+
+`agent-e2e` 会创建临时售后数据，验证提案确认、Outbox 发布、RabbitMQ 消费和双退款账本收敛，最后清理本次 smoke 创建的记录。支付宝真实商户退款需要商户资质和授权；未配置时必须保持 blocked，不能用本地协议结果替代。
+
+## 常见问题
+
+### 端口已被占用
+
+检查上表中的端口是否被其他容器或本机服务使用。修改 Compose 端口映射后，也要同步设置对应的 `*_BASE_URL`，否则 smoke 仍会访问默认地址。
+
+### 服务已启动但没有注册到 Nacos
+
+先确认 `nacos` 健康，再检查服务是否使用 Compose 内部地址 `nacos:8848`。不要在容器内使用 `127.0.0.1:8848` 访问 Nacos。
+
+### 前端首次构建很慢
+
+首次 `npm ci` 和 Vite 构建需要下载完整依赖。网络中断后可以重新执行原构建命令；不要复用一个未完成的 `node_modules` 目录冒充冷构建结果。
+
+### 退款处于 UNKNOWN
+
+`UNKNOWN` 表示外部请求可能已经到达支付渠道，但本地没有得到确定结果。此时应执行退款查询和账本对账，不能直接重复退款。
+
+### npm audit 存在上游告警
+
+两个官方前端仍包含上游依赖链告警。升级前应分别验证管理端和 uni-app 构建，不建议直接执行 `npm audit fix --force`，以免跨主版本破坏运行时。
+
+## 安全与部署说明
+
+- 生产环境必须替换所有本地默认密码、JWT 密钥和内部服务令牌。
+- Gateway 之外的内部接口应限制在容器网络或内网，并配置网络访问控制。
+- 支付回调必须验签，退款必须以服务端订单支付映射为准。
+- Outbox、Inbox 和退款账本不能共用可被客户端覆盖的幂等键。
+- MySQL、MinIO、RabbitMQ 和 Elasticsearch 数据卷需要定期备份并验证恢复。
+- 上线前还需要完成容量基线、故障注入、回滚演练、TLS、监控告警和一段时间的稳定性观察。
+
+## 上游与许可证
+
+商城基础代码来自 `macrozheng/mall-swarm`，具体版本和改动范围见 [UPSTREAM.md](UPSTREAM.md)。项目沿用 Apache License 2.0，详见 [LICENSE](LICENSE)。

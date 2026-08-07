@@ -2,4 +2,4 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: http://nacos-registry:8848
+        server-addr: "${MALL_NACOS_ADDR:http://nacos-registry:8848}"

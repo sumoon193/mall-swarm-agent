@@ -1,0 +1,14 @@
+{
+  "mall-admin-web": {
+    "repository": "https://github.com/macrozheng/mall-admin-web",
+    "commit": "81fc17e5a19f452bd854b106a9d59fa1ed5c7eac",
+    "license": "Apache-2.0",
+    "imported_at": "2026-08-07"
+  },
+  "mall-app-web": {
+    "repository": "https://github.com/macrozheng/mall-app-web",
+    "commit": "b1eb3cde1d74fbf62e72195bafd9322c8149f4c8",
+    "license": "Apache-2.0",
+    "imported_at": "2026-08-07"
+  }
+}

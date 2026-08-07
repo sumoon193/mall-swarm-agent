@@ -1,36 +1,39 @@
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/mall?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false
-    username: root
-    password: root
+    url: "jdbc:mysql://${MALL_MYSQL_HOST:localhost}:${MALL_MYSQL_PORT:3306}/${MALL_MYSQL_DATABASE:mall}?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=${MALL_MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=${MALL_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}"
+    username: "${MALL_MYSQL_USERNAME:mall}"
+    password: "${MALL_MYSQL_PASSWORD:}"
   data:
     mongodb:
-      host: localhost
-      port: 27017
-      database: mall-port
+      host: "${MALL_MONGODB_HOST:localhost}"
+      port: ${MALL_MONGODB_PORT:27017}
+      database: "${MALL_MONGODB_DATABASE:mall-port}"
     redis:
-      host: localhost # Redis服务器地址
-      database: 0 # Redis数据库索引（默认为0）
-      port: 6379 # Redis服务器连接端口
-      password: # Redis服务器连接密码（默认为空）
+      host: "${MALL_REDIS_HOST:localhost}"
+      database: ${MALL_REDIS_DATABASE:0}
+      port: ${MALL_REDIS_PORT:6379}
+      password: "${MALL_REDIS_PASSWORD:}"
   rabbitmq:
-    host: localhost
-    port: 5672
-    virtual-host: /mall
-    username: mall
-    password: mall
-# 日志配置
+    host: "${MALL_RABBIT_HOST:localhost}"
+    port: ${MALL_RABBIT_PORT:5672}
+    virtual-host: "${MALL_RABBIT_VHOST:/mall}"
+    username: "${MALL_RABBIT_USERNAME:mall}"
+    password: "${MALL_RABBIT_PASSWORD:}"
+
 logging:
   level:
     root: info
     com.macro.mall: debug
+
 logstash:
-  host: localhost
-  enableInnerLog: false
+  host: "${MALL_LOGSTASH_HOST:localhost}"
+  enableInnerLog: ${MALL_LOGSTASH_ENABLED:false}
+
 alipay:
-  gatewayUrl: https://openapi-sandbox.dl.alipaydev.com/gateway.do
-  appId: your appId
-  alipayPublicKey: your alipayPublicKey
-  appPrivateKey: your appPrivateKey
-  returnUrl: http://localhost:8060/#/pages/money/paySuccess
-  notifyUrl:
+  gateway-url: "${ALIPAY_GATEWAY_URL:https://openapi-sandbox.dl.alipaydev.com/gateway.do}"
+  app-id: "${ALIPAY_APP_ID:}"
+  seller-id: "${ALIPAY_SELLER_ID:}"
+  alipay-public-key: "${ALIPAY_PUBLIC_KEY:}"
+  app-private-key: "${ALIPAY_APP_PRIVATE_KEY:}"
+  return-url: "${ALIPAY_RETURN_URL:}"
+  notify-url: "${ALIPAY_NOTIFY_URL:}"

@@ -4,20 +4,25 @@ import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.alipay.api.AlipayApiException;
 import com.alipay.api.AlipayClient;
-import com.alipay.api.internal.util.AlipaySignature;
 import com.alipay.api.request.AlipayTradePagePayRequest;
 import com.alipay.api.request.AlipayTradeQueryRequest;
 import com.alipay.api.request.AlipayTradeWapPayRequest;
 import com.alipay.api.response.AlipayTradeQueryResponse;
-import com.macro.mall.mapper.OmsOrderMapper;
 import com.macro.mall.portal.config.AlipayConfig;
 import com.macro.mall.portal.domain.AliPayParam;
+import com.macro.mall.portal.payment.AlipayNotificationVerifier;
+import com.macro.mall.portal.payment.PaymentNotification;
+import com.macro.mall.portal.payment.PaymentProvider;
 import com.macro.mall.portal.service.AlipayService;
-import com.macro.mall.portal.service.OmsPortalOrderService;
+import com.macro.mall.portal.service.OrderPaymentService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 /**
@@ -29,14 +34,26 @@ import java.util.Map;
 @Slf4j
 @Service
 public class AlipayServiceImpl implements AlipayService {
-    @Autowired
-    private AlipayConfig alipayConfig;
-    @Autowired
-    private AlipayClient alipayClient;
-    @Autowired
-    private OmsOrderMapper orderMapper;
-    @Autowired
-    private OmsPortalOrderService portalOrderService;
+    private static final DateTimeFormatter ALIPAY_DATE_TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final ZoneId ALIPAY_ZONE = ZoneId.of("Asia/Shanghai");
+
+    private final AlipayConfig alipayConfig;
+    private final AlipayClient alipayClient;
+    private final AlipayNotificationVerifier notificationVerifier;
+    private final OrderPaymentService orderPaymentService;
+
+    public AlipayServiceImpl(
+            AlipayConfig alipayConfig,
+            AlipayClient alipayClient,
+            AlipayNotificationVerifier notificationVerifier,
+            OrderPaymentService orderPaymentService
+    ) {
+        this.alipayConfig = alipayConfig;
+        this.alipayClient = alipayClient;
+        this.notificationVerifier = notificationVerifier;
+        this.orderPaymentService = orderPaymentService;
+    }
     @Override
     public String pay(AliPayParam aliPayParam) {
         AlipayTradePagePayRequest request = new AlipayTradePagePayRequest();
@@ -70,29 +87,37 @@ public class AlipayServiceImpl implements AlipayService {
 
     @Override
     public String notify(Map<String, String> params) {
-        String result = "failure";
-        boolean signVerified = false;
+        if (!notificationVerifier.verify(params)) {
+            log.warn("支付宝回调验签失败");
+            return "failure";
+        }
+        if (!alipayConfig.getAppId().equals(params.get("app_id"))) {
+            log.warn("支付宝回调 app_id 不匹配");
+            return "failure";
+        }
+        if (StrUtil.isNotBlank(alipayConfig.getSellerId())
+                && !alipayConfig.getSellerId().equals(params.get("seller_id"))) {
+            log.warn("支付宝回调 seller_id 不匹配");
+            return "failure";
+        }
+        if (!"TRADE_SUCCESS".equals(params.get("trade_status"))) {
+            log.warn("支付宝交易未成功，trade_status:{}", params.get("trade_status"));
+            return "failure";
+        }
         try {
-            //调用SDK验证签名
-            signVerified = AlipaySignature.rsaCheckV1(params, alipayConfig.getAlipayPublicKey(), alipayConfig.getCharset(), alipayConfig.getSignType());
-        } catch (AlipayApiException e) {
-            log.error("支付回调签名校验异常！",e);
-            e.printStackTrace();
+            PaymentNotification notification = new PaymentNotification(
+                    PaymentProvider.ALIPAY,
+                    requireCallbackValue(params, "out_trade_no"),
+                    requireCallbackValue(params, "trade_no"),
+                    new BigDecimal(requireCallbackValue(params, "total_amount")),
+                    parseAlipayInstant(requireCallbackValue(params, "gmt_payment"))
+            );
+            orderPaymentService.recordSuccessfulPayment(notification);
+            return "success";
+        } catch (RuntimeException exception) {
+            log.error("支付宝回调业务校验失败", exception);
+            return "failure";
         }
-        if (signVerified) {
-            String tradeStatus = params.get("trade_status");
-            if("TRADE_SUCCESS".equals(tradeStatus)){
-                result = "success";
-                log.info("notify方法被调用了，tradeStatus:{}",tradeStatus);
-                String outTradeNo = params.get("out_trade_no");
-                portalOrderService.paySuccessByOrderSn(outTradeNo,1);
-            }else{
-                log.warn("订单未支付成功，trade_status:{}",tradeStatus);
-            }
-        } else {
-            log.warn("支付回调签名校验失败！");
-        }
-        return result;
     }
 
     @Override
@@ -117,16 +142,25 @@ public class AlipayServiceImpl implements AlipayService {
         } catch (AlipayApiException e) {
             log.error("查询支付宝账单异常！",e);
         }
-        if(response.isSuccess()){
+        if(response != null && response.isSuccess()){
             log.info("查询支付宝账单成功！");
-            if("TRADE_SUCCESS".equals(response.getTradeStatus())){
-                portalOrderService.paySuccessByOrderSn(outTradeNo,1);
+            if("TRADE_SUCCESS".equals(response.getTradeStatus())
+                    && response.getTradeNo() != null
+                    && response.getTotalAmount() != null
+                    && response.getSendPayDate() != null){
+                orderPaymentService.recordSuccessfulPayment(new PaymentNotification(
+                        PaymentProvider.ALIPAY,
+                        response.getOutTradeNo(),
+                        response.getTradeNo(),
+                        new BigDecimal(response.getTotalAmount()),
+                        response.getSendPayDate().toInstant()
+                ));
             }
         } else {
             log.error("查询支付宝账单失败！");
         }
         //交易状态：WAIT_BUYER_PAY（交易创建，等待买家付款）、TRADE_CLOSED（未付款交易超时关闭，或支付完成后全额退款）、TRADE_SUCCESS（交易支付成功）、TRADE_FINISHED（交易结束，不可退款）
-        return response.getTradeStatus();
+        return response == null ? "QUERY_FAILED" : response.getTradeStatus();
     }
 
     @Override
@@ -158,5 +192,19 @@ public class AlipayServiceImpl implements AlipayService {
             e.printStackTrace();
         }
         return formHtml;
+    }
+
+    private static String requireCallbackValue(Map<String, String> params, String name) {
+        String value = params.get(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("missing callback field: " + name);
+        }
+        return value;
+    }
+
+    private static Instant parseAlipayInstant(String value) {
+        return LocalDateTime.parse(value, ALIPAY_DATE_TIME)
+                .atZone(ALIPAY_ZONE)
+                .toInstant();
     }
 }

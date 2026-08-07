@@ -1,6 +1,7 @@
 package com.macro.mall.config;
 
 import com.aliyun.oss.OSSClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
  * Created by macro on 2018/5/17.
  */
 @Configuration
+@ConditionalOnProperty(name = "mall.storage.provider", havingValue = "aliyun")
 public class OssConfig {
     @Value("${aliyun.oss.endpoint}")
     private String ALIYUN_OSS_ENDPOINT;
