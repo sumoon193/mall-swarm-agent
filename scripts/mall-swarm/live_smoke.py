@@ -3,14 +3,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import time
-from typing import Callable
-from urllib import error, parse, request
 import uuid
-
+from collections.abc import Callable
+from pathlib import Path
+from urllib import error, parse, request
 
 PASSED = 0
 FAILED = 1

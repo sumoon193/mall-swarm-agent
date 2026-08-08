@@ -277,3 +277,34 @@ python scripts/mall-swarm/live_smoke.py --component all
 ## 上游与许可证
 
 商城基础代码来自 `macrozheng/mall-swarm`，具体版本和改动范围见 [UPSTREAM.md](UPSTREAM.md)。项目沿用 Apache License 2.0，详见 [LICENSE](LICENSE)。
+## Production verification and IDEA
+
+Current verification branch commit: d224b15eb7b1cc1300af464addeb3cabaa0d73c3.
+
+~~~powershell
+python .\scripts\mall-swarm\production_readiness.py --describe
+docker compose -f deploy/compose.integration.yml --profile apps up -d --wait
+Invoke-WebRequest http://127.0.0.1:18080/actuator/health
+Invoke-WebRequest http://127.0.0.1:18085/actuator/health
+Invoke-WebRequest http://127.0.0.1:18088/actuator/health
+~~~
+
+Import the root pom.xml into IntelliJ IDEA to run an individual Java service or Maven Reactor tests. MySQL, Redis, MongoDB, Nacos, RabbitMQ, Elasticsearch, MinIO and Gateway remain Compose dependencies; IDEA only runs the Java process.
+
+~~~powershell
+python .\scripts\mall-swarm\live_smoke.py --component full-stack
+python .\scripts\mall-swarm\live_smoke.py --component middleware
+python .\scripts\mall-swarm\live_smoke.py --component gateway
+python .\scripts\mall-swarm\live_smoke.py --component security
+python .\scripts\mall-swarm\live_smoke.py --component agent-e2e
+python .\scripts\mall-swarm\http_probe.py --env-var MALL_GATEWAY_BASE_URL --path /actuator/health --samples 100
+~~~
+
+Authorized Alipay sandbox or merchant refund verification must be run by the user and attached as current-commit evidence. Protocol-only or local adapter results do not satisfy this gate. Rollback, fault injection and stability evidence have the same requirement.
+
+~~~powershell
+$sha = (git rev-parse HEAD).Trim()
+python .\scripts\mall-swarm\production_readiness.py --evidence .\reports\production-v4\evidence.json --expected-commit $sha
+~~~
+
+Exit code 0 means all gates passed, 1 means an assertion failed after connection, and 2 means a service, configuration or external authorization is missing and remains blocked. Do not run npm audit fix --force.
