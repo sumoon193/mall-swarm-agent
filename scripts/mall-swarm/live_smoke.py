@@ -113,7 +113,7 @@ def docker(args: list[str], *, timeout: float = 60) -> str:
 
 def mysql_query(sql: str) -> str:
     container = os.environ.get(
-        "MALL_MYSQL_CONTAINER", "mall-agent-integration-mysql-1"
+        "MALL_MYSQL_CONTAINER", "deploy-mysql-1"
     )
     username = os.environ.get("MALL_DEV_MYSQL_USERNAME", "mall")
     password = os.environ.get("MALL_DEV_MYSQL_PASSWORD", "mall_local_only")
@@ -346,7 +346,7 @@ def minio_roundtrip() -> None:
 def middleware_smoke() -> str:
     mysql_query("SELECT 1;")
     redis = os.environ.get(
-        "MALL_REDIS_CONTAINER", "mall-agent-integration-redis-1"
+        "MALL_REDIS_CONTAINER", "deploy-redis-1"
     )
     key = "mall:smoke:" + uuid.uuid4().hex
     docker(["exec", redis, "redis-cli", "SET", key, "verified"])
@@ -355,12 +355,12 @@ def middleware_smoke() -> str:
     docker(["exec", redis, "redis-cli", "DEL", key])
 
     rabbit = os.environ.get(
-        "MALL_RABBIT_CONTAINER", "mall-agent-integration-rabbitmq-1"
+        "MALL_RABBIT_CONTAINER", "deploy-rabbitmq-1"
     )
     docker(["exec", rabbit, "rabbitmq-diagnostics", "-q", "ping"])
 
     mongo = os.environ.get(
-        "MALL_MONGO_CONTAINER", "mall-agent-integration-mongodb-1"
+        "MALL_MONGO_CONTAINER", "deploy-mongodb-1"
     )
     smoke_id = "smoke-" + uuid.uuid4().hex
     mongo_script = (

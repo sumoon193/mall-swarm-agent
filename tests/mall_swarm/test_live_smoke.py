@@ -122,6 +122,42 @@ class LiveSmokeContractTest(unittest.TestCase):
 
         self.assertEqual("deploy_default", docker.call_args_list[0].args[0][3])
 
+    def test_mysql_query_uses_current_compose_container_by_default(self):
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            self.smoke, "docker", return_value="1"
+        ) as docker:
+            self.smoke.mysql_query("SELECT 1")
+
+        self.assertEqual("deploy-mysql-1", docker.call_args.args[0][1])
+
+    def test_middleware_uses_current_compose_containers_by_default(self):
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            self.smoke, "mysql_query", return_value="1"
+        ), mock.patch.object(
+            self.smoke, "http_status", return_value=200
+        ), mock.patch.object(
+            self.smoke, "elasticsearch_roundtrip"
+        ), mock.patch.object(
+            self.smoke, "minio_roundtrip"
+        ), mock.patch.object(
+            self.smoke,
+            "docker",
+            side_effect=["", "verified", "", "", ""],
+        ) as docker:
+            self.smoke.middleware_smoke()
+
+        containers = [call.args[0][1] for call in docker.call_args_list]
+        self.assertEqual(
+            [
+                "deploy-redis-1",
+                "deploy-redis-1",
+                "deploy-redis-1",
+                "deploy-rabbitmq-1",
+                "deploy-mongodb-1",
+            ],
+            containers,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

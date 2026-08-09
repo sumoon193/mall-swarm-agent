@@ -73,6 +73,10 @@ def test_gate_commands_keep_live_sources_distinct() -> None:
 
     assert set(commands) == set(module.REQUIRED_GATES)
     assert "--component full-stack" in commands["full-stack"]
+    assert commands["fault-injection"] == (
+        "python scripts/mall-swarm/fault_injection_smoke.py"
+    )
+    assert commands["recovery"] == "python scripts/mall-swarm/recovery_smoke.py"
     assert "--component middleware" in commands["middleware"]
     assert commands["alipay"].startswith("manual:")
     assert "Alipay" in commands["alipay"]

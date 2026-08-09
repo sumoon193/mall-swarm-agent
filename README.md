@@ -279,7 +279,9 @@ python scripts/mall-swarm/live_smoke.py --component all
 商城基础代码来自 `macrozheng/mall-swarm`，具体版本和改动范围见 [UPSTREAM.md](UPSTREAM.md)。项目沿用 Apache License 2.0，详见 [LICENSE](LICENSE)。
 ## Production verification and IDEA
 
-Current verification branch commit: d224b15eb7b1cc1300af464addeb3cabaa0d73c3.
+The verification commands below must be run from the checkout being tested. Capture the exact baseline with
+`$sha = (git rev-parse HEAD).Trim()`; the central governance evidence is accepted only when every record uses that
+40-character SHA.
 
 ~~~powershell
 python .\scripts\mall-swarm\production_readiness.py --describe
@@ -298,9 +300,16 @@ python .\scripts\mall-swarm\live_smoke.py --component gateway
 python .\scripts\mall-swarm\live_smoke.py --component security
 python .\scripts\mall-swarm\live_smoke.py --component agent-e2e
 python .\scripts\mall-swarm\http_probe.py --env-var MALL_GATEWAY_BASE_URL --path /actuator/health --samples 100
+python .\scripts\mall-swarm\fault_injection_smoke.py
+python .\scripts\mall-swarm\recovery_smoke.py
 ~~~
 
-Authorized Alipay sandbox or merchant refund verification must be run by the user and attached as current-commit evidence. Protocol-only or local adapter results do not satisfy this gate. Rollback, fault injection and stability evidence have the same requirement.
+Authorized Alipay sandbox or merchant refund verification must be run by the user and attached as current-commit evidence. Protocol-only or local adapter results do not satisfy this gate.
+The fault-injection helper stops RabbitMQ, waits for the restarted node to become healthy, and reruns the middleware
+write/read checks. The recovery helper restarts the full stack, retries Compose convergence once to cover the observed
+Nacos registration race, and then requires all eight Spring services to be healthy and registered. Authorized Alipay
+sandbox verification, an approved previous-image rollback, authenticated business flows, and public stability
+observation still require user-provided access or release artifacts and remain blocked when absent.
 
 ~~~powershell
 $sha = (git rev-parse HEAD).Trim()
@@ -308,3 +317,15 @@ python .\scripts\mall-swarm\production_readiness.py --evidence .\reports\product
 ~~~
 
 Exit code 0 means all gates passed, 1 means an assertion failed after connection, and 2 means a service, configuration or external authorization is missing and remains blocked. Do not run npm audit fix --force.
+
+### Browser evidence
+
+The following screenshots were captured from the Compose stack on the verification branch. They demonstrate that the
+admin login shell and the public mobile web navigation render without browser page errors; they are visual evidence,
+not a substitute for authenticated gateway/security, refund, Alipay, rollback, or public-stability gates.
+
+| Surface | Screenshot |
+| --- | --- |
+| Admin login shell | ![Mall admin login](docs/images/production-v4/mall-admin-login.png) |
+| Mall app user page, desktop viewport | ![Mall app user page desktop](docs/images/production-v4/mall-app-user-desktop.png) |
+| Mall app user page, iPhone 14 viewport | ![Mall app user page mobile](docs/images/production-v4/mall-app-user-mobile.png) |
