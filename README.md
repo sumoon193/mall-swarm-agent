@@ -318,6 +318,10 @@ python .\scripts\mall-swarm\production_readiness.py --evidence .\reports\product
 
 Exit code 0 means all gates passed, 1 means an assertion failed after connection, and 2 means a service, configuration or external authorization is missing and remains blocked. Do not run npm audit fix --force.
 
+## Quantitative baseline and evidence
+
+The current acceptance branch has a reproducible record in the central governance repository: `reports/mall-swarm/production-v4/quantitative-summary.json`. The local Gateway `/actuator/health` probe used 100 samples at concurrency 4: 100% success, P50 11.25 ms, P95 31.95 ms and P99 85.82 ms. This is a bounded developer-machine health baseline, not a capacity limit or public SLA. The local record includes 21 Python tests, 6 frontend Node tests, the real-middleware Maven Compose suite, RabbitMQ fault injection, Nacos recovery and cold-start convergence. Authenticated admin/order flows, after-sale Agent E2E, Alipay merchant authorization and public stability remain `blocked`.
+
 ### Browser evidence
 
 The following screenshots were captured from the Compose stack on the verification branch. They demonstrate that the
