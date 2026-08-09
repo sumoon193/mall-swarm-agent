@@ -313,14 +313,15 @@ observation still require user-provided access or release artifacts and remain b
 
 ~~~powershell
 $sha = (git rev-parse HEAD).Trim()
-python .\scripts\mall-swarm\production_readiness.py --evidence .\reports\production-v4\evidence.json --expected-commit $sha
+$centralRoot = "D:\Code\agent study" # change to your central governance checkout
+python (Join-Path $centralRoot "governance\project_status.py") mall-swarm (Join-Path $centralRoot "reports\mall-swarm\production-v4\evidence.json") --expected-commit $sha
 ~~~
 
 Exit code 0 means all gates passed, 1 means an assertion failed after connection, and 2 means a service, configuration or external authorization is missing and remains blocked. Do not run npm audit fix --force.
 
 ## Quantitative baseline and evidence
 
-The current acceptance branch has a reproducible record in the central governance repository: `reports/mall-swarm/production-v4/quantitative-summary.json`. The local Gateway `/actuator/health` probe used 100 samples at concurrency 4: 100% success, P50 11.25 ms, P95 31.95 ms and P99 85.82 ms. This is a bounded developer-machine health baseline, not a capacity limit or public SLA. The local record includes 21 Python tests, 6 frontend Node tests, the real-middleware Maven Compose suite, RabbitMQ fault injection, Nacos recovery and cold-start convergence. Authenticated admin/order flows, after-sale Agent E2E, Alipay merchant authorization and public stability remain `blocked`.
+The current acceptance branch has a reproducible record in the central governance repository: `reports/mall-swarm/production-v4/quantitative-summary.json`. The Gateway `/actuator/health` probe is retained only as a local smoke baseline and is explicitly `resume_eligible: false`; it must not be presented as business QPS, capacity, or performance improvement. The local record includes 21 Python tests, 6 frontend Node tests, the real-middleware Maven Compose suite, RabbitMQ fault injection, Nacos recovery and cold-start convergence. A 500-request read-only business-path baseline against `/mall-portal/home/content` reached 192.28 QPS at concurrency 8 (P95 63.93 ms) and 210.85 QPS at concurrency 32 (P95 217.33 ms), with 100% success; raw outputs are in `reports/mall-swarm/production-v4/raw/business-load/`. This is a current baseline, not a before/after improvement claim or public capacity guarantee. Authenticated admin/order flows, after-sale Agent E2E, Alipay merchant authorization and public stability remain `blocked`.
 
 ### Browser evidence
 
@@ -333,3 +334,14 @@ not a substitute for authenticated gateway/security, refund, Alipay, rollback, o
 | Admin login shell | ![Mall admin login](docs/images/production-v4/mall-admin-login.png) |
 | Mall app user page, desktop viewport | ![Mall app user page desktop](docs/images/production-v4/mall-app-user-desktop.png) |
 | Mall app user page, iPhone 14 viewport | ![Mall app user page mobile](docs/images/production-v4/mall-app-user-mobile.png) |
+
+## Windows PowerShell canonical commands
+
+Run these from the repository root. Import `pom.xml` into IntelliJ IDEA to run an individual Java service; Compose still owns middleware and service discovery.
+
+```powershell
+docker compose -f deploy/compose.integration.yml --profile apps up -d --wait
+Invoke-WebRequest http://127.0.0.1:18201/actuator/health
+Invoke-WebRequest http://127.0.0.1:18201/mall-portal/home/content
+docker compose -f deploy/compose.integration.yml --profile apps down
+```
