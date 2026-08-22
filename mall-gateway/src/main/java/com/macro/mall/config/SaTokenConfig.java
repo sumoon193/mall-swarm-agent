@@ -49,6 +49,7 @@ public class SaTokenConfig {
                     SaRouter.match(SaHttpMethod.OPTIONS).stop();
                     // 登录认证：商城前台会员认证
                     SaRouter.match("/mall-portal/**", r -> StpMemberUtil.checkLogin()).stop();
+                    SaRouter.match("/mall-agent/**", r -> StpMemberUtil.checkLogin()).stop();
                     // 登录认证：管理后台用户认证
                     SaRouter.match("/mall-admin/**", r -> StpUtil.checkLogin());
                     // 权限认证：管理后台用户权限校验
@@ -79,9 +80,26 @@ public class SaTokenConfig {
     /**
      * 自定义异常处理
      */
+    static boolean requiresMemberLogin(String requestPath) {
+        PathMatcher matcher = new AntPathMatcher();
+        return matcher.match("/mall-portal/**", requestPath)
+                || matcher.match("/mall-agent/**", requestPath);
+    }
+
+    static int statusCodeFor(Throwable exception) {
+        if (exception instanceof NotLoginException) {
+            return 401;
+        }
+        if (exception instanceof NotPermissionException) {
+            return 403;
+        }
+        return 500;
+    }
+
     private CommonResult handleException(Throwable e) {
         //设置错误返回格式为JSON
         SaHolder.getResponse()
+                .setStatus(statusCodeFor(e))
                 .setHeader("Content-Type", "application/json; charset=utf-8")
                 .setHeader("Access-Control-Allow-Origin", "*")
                 .setHeader("Cache-Control", "no-cache");

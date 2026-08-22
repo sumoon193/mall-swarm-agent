@@ -1,13 +1,15 @@
 spring:
   datasource:
-    url: jdbc:mysql://db:3306/mall?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false
-    username: reader
-    password: 123456
+    url: "jdbc:mysql://${MALL_MYSQL_HOST:db}:${MALL_MYSQL_PORT:3306}/${MALL_MYSQL_DATABASE:mall}?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=${MALL_MYSQL_USE_SSL:true}&allowPublicKeyRetrieval=${MALL_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}"
+    username: "${MALL_MYSQL_USERNAME:}"
+    password: "${MALL_MYSQL_PASSWORD:}"
+
 logging:
   file:
     path: /var/logs
   level:
     root: info
     com.macro.mall: info
+
 logstash:
-  host: logstash
+  host: "${MALL_LOGSTASH_HOST:logstash}"

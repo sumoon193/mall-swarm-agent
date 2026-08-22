@@ -1,15 +1,29 @@
+server:
+  port: ${MALL_MONITOR_PORT:8101}
+
 spring:
   application:
     name: mall-monitor
   profiles:
-    active: dev
-  security: # 配置登录用户名和密码
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  security:
     user:
-      name: macro
-      password: 123456
-  boot:  # 不显示admin-server的监控信息
+      name: "${MALL_MONITOR_USERNAME:}"
+      password: "${MALL_MONITOR_PASSWORD:}"
+  boot:
     admin:
       discovery:
         ignored-services: ${spring.application.name}
-server:
-  port: 8101
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+    env:
+      show-values: never
+    configprops:
+      show-values: never

@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+.env
+**/.env
+**/target
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/dist
+.imports
+*.log

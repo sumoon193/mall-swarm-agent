@@ -8,6 +8,7 @@ import com.macro.mall.service.impl.OssServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * Created by macro on 2018/4/26.
  */
 @Controller
+@ConditionalOnProperty(name = "mall.storage.provider", havingValue = "aliyun")
 @Tag(name = "OssController", description = "Oss管理")
 @RequestMapping("/aliyun/oss")
 public class OssController {

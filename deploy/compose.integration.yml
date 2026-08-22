@@ -1,0 +1,409 @@
+x-mall-common-environment: &mall-common-environment
+  SPRING_PROFILES_ACTIVE: dev
+  MALL_NACOS_ADDR: nacos:8848
+  MALL_NACOS_SERVER: nacos:8848
+  MALL_MYSQL_HOST: mysql
+  MALL_MYSQL_PORT: "3306"
+  MALL_MYSQL_DATABASE: mall
+  MALL_MYSQL_USERNAME: mall
+  MALL_MYSQL_PASSWORD: ${MALL_DEV_MYSQL_PASSWORD:-mall_local_only}
+  MALL_MYSQL_USE_SSL: "false"
+  MALL_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
+  MALL_REDIS_HOST: redis
+  MALL_REDIS_PORT: "6379"
+  MALL_MONGODB_HOST: mongodb
+  MALL_MONGODB_PORT: "27017"
+  MALL_MONGODB_DATABASE: mall-port
+  MALL_RABBIT_HOST: rabbitmq
+  MALL_RABBIT_PORT: "5672"
+  MALL_RABBIT_VHOST: /mall
+  MALL_RABBIT_USERNAME: mall
+  MALL_RABBIT_PASSWORD: ${MALL_DEV_RABBIT_PASSWORD:-mall_local_only}
+  MALL_ELASTICSEARCH_URI: http://elasticsearch:9200
+  MALL_MINIO_ENDPOINT: http://minio:9000
+  MALL_MINIO_PUBLIC_URL: http://127.0.0.1:19100
+  MALL_MINIO_BUCKET: mall
+  MALL_MINIO_ACCESS_KEY: ${MALL_DEV_MINIO_ACCESS_KEY:-mall_minio_local}
+  MALL_MINIO_SECRET_KEY: ${MALL_DEV_MINIO_SECRET_KEY:-mall_minio_local_only}
+  MALL_JWT_SECRET: ${MALL_DEV_MEMBER_JWT_SECRET:-mall_member_jwt_local_only_change_me}
+  MALL_ADMIN_JWT_SECRET: ${MALL_DEV_ADMIN_JWT_SECRET:-mall_admin_jwt_local_only_change_me}
+  MALL_INTERNAL_SERVICE_TOKEN: ${MALL_DEV_INTERNAL_SERVICE_TOKEN:-mall_internal_local_only_change_me}
+  MALL_MONITOR_USERNAME: ${MALL_DEV_MONITOR_USERNAME:-mall_monitor_local}
+  MALL_MONITOR_PASSWORD: ${MALL_DEV_MONITOR_PASSWORD:-mall_monitor_local_only}
+  MALL_LOGSTASH_ENABLED: "false"
+
+services:
+  mysql:
+    image: mysql:8.0.29
+    environment:
+      MYSQL_DATABASE: mall
+      MYSQL_ROOT_PASSWORD: ${MALL_DEV_MYSQL_ROOT_PASSWORD:-mall_root_local_only}
+      MYSQL_USER: mall
+      MYSQL_PASSWORD: ${MALL_DEV_MYSQL_PASSWORD:-mall_local_only}
+      TZ: Asia/Shanghai
+    ports:
+      - "33307:3306"
+    volumes:
+      - mall_mysql_data:/var/lib/mysql
+      - ../document/sql/mall.sql:/docker-entrypoint-initdb.d/01-mall.sql:ro
+      - ../document/sql/mall-agent.sql:/docker-entrypoint-initdb.d/02-agent.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  redis:
+    image: redis:7.2.5
+    ports:
+      - "16380:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - mall_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongodb:
+    image: mongo:4.4.27
+    ports:
+      - "27018:27017"
+    volumes:
+      - mall_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.8-management
+    environment:
+      RABBITMQ_DEFAULT_USER: mall
+      RABBITMQ_DEFAULT_PASS: ${MALL_DEV_RABBIT_PASSWORD:-mall_local_only}
+      RABBITMQ_DEFAULT_VHOST: /mall
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - mall_rabbit_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  nacos:
+    image: nacos/nacos-server:v2.1.0
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+    ports:
+      - "8850:8848"
+      - "9850:9848"
+      - "9851:9849"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  elasticsearch:
+    build:
+      context: ./elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.license.self_generated.type: basic
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      TZ: Asia/Shanghai
+    ports:
+      - "19200:9200"
+    volumes:
+      - mall_elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MALL_DEV_MINIO_ACCESS_KEY:-mall_minio_local}
+      MINIO_ROOT_PASSWORD: ${MALL_DEV_MINIO_SECRET_KEY:-mall_minio_local_only}
+    ports:
+      - "19100:9000"
+      - "19101:9001"
+    volumes:
+      - mall_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MALL_DEV_MINIO_ACCESS_KEY:-mall_minio_local}
+      MINIO_ROOT_PASSWORD: ${MALL_DEV_MINIO_SECRET_KEY:-mall_minio_local_only}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
+        mc mb --ignore-existing local/mall &&
+        mc anonymous set download local/mall
+
+  mall-admin:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-admin
+        SERVICE_PORT: "8080"
+    environment:
+      <<: *mall-common-environment
+      MALL_ADMIN_PORT: "8080"
+    ports:
+      - "18080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  mall-search:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-search
+        SERVICE_PORT: "8081"
+    environment:
+      <<: *mall-common-environment
+      MALL_SEARCH_PORT: "8081"
+    ports:
+      - "18081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+
+  mall-demo:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-demo
+        SERVICE_PORT: "8082"
+    environment:
+      <<: *mall-common-environment
+      MALL_DEMO_PORT: "8082"
+    ports:
+      - "18082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+
+  mall-portal:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-portal
+        SERVICE_PORT: "8085"
+    environment:
+      <<: *mall-common-environment
+      MALL_PORTAL_PORT: "8085"
+    ports:
+      - "18085:8085"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+
+  mall-agent:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-agent
+        SERVICE_PORT: "8088"
+    environment:
+      <<: *mall-common-environment
+      MALL_AGENT_PORT: "8088"
+    ports:
+      - "18088:8088"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      mall-portal:
+        condition: service_healthy
+
+  mall-monitor:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-monitor
+        SERVICE_PORT: "8101"
+    environment:
+      <<: *mall-common-environment
+      MALL_MONITOR_PORT: "8101"
+    ports:
+      - "18101:8101"
+    depends_on:
+      nacos:
+        condition: service_healthy
+
+  mall-auth:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-auth
+        SERVICE_PORT: "8401"
+    environment:
+      <<: *mall-common-environment
+      MALL_AUTH_PORT: "8401"
+    ports:
+      - "18401:8401"
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mall-admin:
+        condition: service_healthy
+
+  mall-gateway:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE: mall-gateway
+        SERVICE_PORT: "8201"
+    environment:
+      <<: *mall-common-environment
+      MALL_GATEWAY_PORT: "8201"
+    ports:
+      - "18201:8201"
+    depends_on:
+      nacos:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mall-admin:
+        condition: service_healthy
+      mall-search:
+        condition: service_healthy
+      mall-demo:
+        condition: service_healthy
+      mall-portal:
+        condition: service_healthy
+      mall-agent:
+        condition: service_healthy
+      mall-auth:
+        condition: service_healthy
+
+  mall-admin-web:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/frontends/mall-admin-web/Dockerfile
+      args:
+        VITE_BASE_SERVER_URL: http://127.0.0.1:18201/mall-admin
+        VITE_MINIO_UPLOAD_URL: /minio/upload
+    ports:
+      - "18090:8080"
+    depends_on:
+      mall-gateway:
+        condition: service_healthy
+
+  mall-app-web:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: deploy/frontends/mall-app-web/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://127.0.0.1:18201/mall-portal
+    ports:
+      - "18091:8080"
+    depends_on:
+      mall-gateway:
+        condition: service_healthy
+
+  mall-tests:
+    profiles: ["tests"]
+    image: maven:3.9.9-eclipse-temurin-17
+    working_dir: /workspace
+    command: mvn -B -q test
+    environment:
+      <<: *mall-common-environment
+    volumes:
+      - ..:/workspace
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+volumes:
+  mall_mysql_data:
+  mall_mongo_data:
+  mall_redis_data:
+  mall_rabbit_data:
+  mall_elasticsearch_data:
+  mall_minio_data:
